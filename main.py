@@ -186,9 +186,9 @@ def draw():
         _span(y * SS, 0, CW - 1, c)
         _span(y * SS + 1, 0, CW - 1, c)
     star_field()
-    # moon + glow
-    ellipse(848, 148, 128, 128, (255, 226, 160), 26)
-    ellipse(848, 148, 104, 104, (255, 232, 170), 38)
+    # moon + feathered glow (concentric rings, fading out)
+    for rr, aa in ((142, 10), (128, 14), (116, 20), (104, 28), (94, 36)):
+        ellipse(848, 148, rr, rr, (255, 230, 165), aa)
     blob(848, 148, 84, 84, MOON, outline=0)
     for cx, cy, r in ((818, 120, 15), (876, 176, 11), (862, 112, 8)):
         ellipse(cx, cy, r, r, (238, 216, 160))
@@ -213,14 +213,14 @@ def draw():
     # runner with the classic upturned curl at the front (left)
     bezier((676, 806), (700, 884), (820, 906), (1004, 892), 15, GOLD, outline=5)
     arc(682, 790, 36, 36, 60, 330, 15, GOLD)
-    stroke([(778, 826), (770, 892)], 13, GOLD)
-    stroke([(934, 820), (946, 888)], 13, GOLD)
-    # hull: high prow at the front, sweeping back and down
-    polygon([(706, 612), (760, 790), (838, 842), (948, 830), (1002, 748),
+    stroke([(824, 834), (818, 894)], 13, GOLD)
+    stroke([(934, 828), (946, 888)], 13, GOLD)
+    # hull: high prow at the front, sweeping back to a flattish bottom
+    polygon([(706, 612), (752, 776), (806, 840), (944, 838), (1002, 748),
              (1000, 612), (962, 574), (780, 584), (722, 588)], INK)
-    polygon([(720, 616), (768, 778), (840, 828), (940, 816), (988, 744),
+    polygon([(720, 616), (762, 768), (812, 826), (936, 824), (988, 744),
              (986, 620), (956, 588), (786, 598), (734, 600)], RED)
-    polygon([(720, 616), (768, 778), (840, 828), (872, 826), (836, 596),
+    polygon([(720, 616), (762, 768), (812, 826), (856, 826), (836, 596),
              (734, 600)], RED_D)
     # gold top trim + a gold star painted on the side
     bezier((726, 602), (830, 578), (934, 580), (990, 614), 15, GOLD)
@@ -230,7 +230,8 @@ def draw():
         rr = 44 if i % 2 == 0 else 19
         star.append((906 + rr * math.cos(a), 716 + rr * math.sin(a)))
     polygon(star, GOLD)
-    arc(796, 724, 30, 30, 200, 520, 11, GOLD)   # painted swirl
+    arc(792, 720, 26, 26, 160, 430, 10, GOLD)   # painted swirl
+    arc(792, 720, 13, 13, 160, 430, 8, GOLD)
     # tall seat back + cushion, empty
     rrect(898, 452, 104, 156, 38, RED_D, outline=7)
     rrect(916, 472, 68, 116, 28, (178, 44, 60))
@@ -252,11 +253,9 @@ def draw():
     rrect(796, 456, 76, 68, 9, (146, 84, 190), outline=6)
     stroke([(834, 456), (834, 524)], 13, PINK)
     stroke([(796, 490), (872, 490)], 13, PINK)
-    # gift sack tucked behind the presents
-    blob(762, 566, 46, 52, (38, 128, 76), rot=6)
-    # lantern on the prow, warm glow
-    ellipse(700, 540, 84, 84, (255, 196, 84), 42)
-    ellipse(700, 540, 54, 54, (255, 210, 110), 60)
+    # lantern on the prow, warm feathered glow
+    for rr, aa in ((88, 12), (74, 18), (60, 26), (48, 36)):
+        ellipse(700, 540, rr, rr, (255, 202, 92), aa)
     stroke([(716, 640), (704, 578)], 11, INK)
     rrect(674, 506, 54, 70, 12, (255, 214, 110), outline=7)
     stamp(701, 541, 16, (255, 248, 214))
@@ -273,7 +272,7 @@ def draw():
     blob(492, 742, 252, 138, BROWN, rot=-4)
     blob(470, 792, 188, 88, CREAM, rot=-4, outline=0)  # belly
     blob(640, 742, 104, 108, BROWN, rot=0, outline=0)  # haunch blend
-    arc(596, 716, 78, 84, -60, 130, 8, BROWN_D)        # haunch crease
+    arc(596, 716, 78, 84, -50, 110, 7, BROWN_D, 150)   # haunch crease
     # spots
     for x, y, r in ((560, 668, 15), (618, 700, 11), (520, 700, 10)):
         ellipse(x, y, r, r * 0.7, CREAM, 190)
@@ -320,9 +319,9 @@ def draw():
     stroke([(104, 282), (104, 322)], 5, GOLD)
     stamp(104, 344, 23, RED)
     stamp(96, 336, 7, (255, 255, 255), 230)
-    # ears, drooping
-    blob(420, 520, 58, 28, BROWN_D, rot=38)
-    blob(416, 524, 38, 16, PINK, rot=38, outline=0)
+    # ear, drooping sleepily out to the side
+    blob(442, 538, 64, 30, BROWN_D, rot=42)
+    blob(442, 542, 42, 17, PINK, rot=42, outline=0)
     # head
     blob(300, 566, 148, 126, BROWN, rot=-8)
     # muzzle
@@ -356,16 +355,25 @@ def draw():
         arc(cx, cy, r, r, 0, 360, 6, (235, 248, 255))
         stamp(cx - r * 0.35, cy - r * 0.35, r * 0.22, (255, 255, 255), 235)
 
-    # a present used as a pillow, squashed under the chin
-    rrect(96, 742, 168, 104, 14, TEAL, outline=7)
-    stroke([(180, 742), (180, 846)], 20, GOLD)
-    stroke([(96, 794), (264, 794)], 20, GOLD)
-    arc(152, 736, 30, 20, 180, 360, 12, GOLD)
-    arc(208, 736, 30, 20, 180, 360, 12, GOLD)
-    # untouched carrot + cocoa gone cold beside him
-    polygon([(560, 920), (664, 896), (572, 950)], (246, 130, 40))
-    stroke([(566, 922), (540, 892)], 9, (44, 160, 84))
-    stroke([(572, 930), (552, 898)], 9, (44, 160, 84))
+    # a present used as a pillow, tucked right under the chin
+    rrect(104, 716, 176, 104, 14, TEAL, outline=7)
+    stroke([(192, 716), (192, 820)], 20, GOLD)
+    stroke([(104, 768), (280, 768)], 20, GOLD)
+    arc(162, 710, 30, 20, 180, 360, 12, GOLD)
+    arc(222, 710, 30, 20, 180, 360, 12, GOLD)
+    # the alarm clock he is sleeping straight through, tipped in the snow
+    stroke([(596, 958), (582, 986)], 10, INK)
+    stroke([(652, 958), (666, 986)], 10, INK)
+    blob(592, 884, 26, 18, GOLD, rot=-32)          # bells
+    blob(656, 884, 26, 18, GOLD, rot=32)
+    blob(624, 926, 46, 46, RED)
+    blob(624, 926, 36, 36, (255, 248, 230), outline=0)
+    for a in (0, 90, 180, 270):                    # hour dots, no numerals
+        t = math.radians(a)
+        stamp(624 + 27 * math.cos(t), 926 + 27 * math.sin(t), 4, INK)
+    stroke([(624, 926), (624, 900)], 8, INK)       # hands: nearly midnight
+    stroke([(624, 926), (644, 938)], 8, INK)
+    stamp(624, 926, 6, RED)
     rrect(120, 892, 66, 54, 12, RED, outline=6)
     arc(196, 918, 20, 18, -80, 80, 10, RED)
     ellipse(153, 892, 33, 10, (122, 72, 40))
