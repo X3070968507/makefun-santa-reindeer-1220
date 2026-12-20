@@ -160,10 +160,10 @@ def pine(x, base, h, color=PINE):
         yt = base - h * (fy + 0.42)
         polygon([(x - w * fw, yb), (x + w * fw, yb), (x, yt)],
                 color if i % 2 == 0 else PINE_D)
-        # snow dusting on each tier
-        polygon([(x - w * fw * 0.55, yb - h * 0.10),
-                 (x + w * fw * 0.2, yb - h * 0.10), (x, yt + h * 0.10)],
-                SNOW, 200)
+        # snow dusting on each tier: a thin cap near the tip only
+        polygon([(x - w * fw * 0.30, yb - h * 0.24),
+                 (x + w * fw * 0.30, yb - h * 0.24), (x, yt + h * 0.04)],
+                SNOW, 170)
 
 
 def star_field():
@@ -187,8 +187,8 @@ def draw():
         _span(y * SS + 1, 0, CW - 1, c)
     star_field()
     # moon + glow
-    ellipse(848, 148, 150, 150, (255, 236, 180), 46)
-    ellipse(848, 148, 112, 112, (255, 236, 180), 60)
+    ellipse(848, 148, 128, 128, (255, 226, 160), 26)
+    ellipse(848, 148, 104, 104, (255, 232, 170), 38)
     blob(848, 148, 84, 84, MOON, outline=0)
     for cx, cy, r in ((818, 120, 15), (876, 176, 11), (862, 112, 8)):
         ellipse(cx, cy, r, r, (238, 216, 160))
@@ -209,51 +209,58 @@ def draw():
         stamp(x, y, 10, c)
         stamp(x - 3, y - 3, 3.5, (255, 255, 255), 220)
 
-    # ---- sleigh (right, waiting) ----
-    # runners
-    bezier((668, 884), (820, 906), (962, 896), (1002, 838), 13, GOLD, outline=5)
-    stroke([(742, 830), (736, 884)], 12, GOLD)
-    stroke([(918, 828), (930, 884)], 12, GOLD)
-    # body: curved red hull
-    polygon([(676, 700), (712, 806), (790, 848), (918, 842), (986, 776),
-             (992, 676), (940, 640), (760, 648), (692, 664)], INK)
-    polygon([(688, 700), (720, 794), (792, 834), (910, 828), (972, 768),
-             (978, 684), (934, 654), (766, 662), (702, 676)], RED)
-    polygon([(688, 700), (720, 794), (792, 834), (830, 832), (800, 664),
-             (702, 676)], RED_D)
-    # gold trim + curl at the front
-    bezier((692, 680), (800, 650), (920, 650), (980, 686), 14, GOLD)
-    arc(690, 664, 34, 34, 90, 400, 15, GOLD)
-    stamp(690, 664, 12, GOLD)
-    # seat back + cushion
-    rrect(880, 548, 96, 128, 34, RED_D, outline=7)
-    rrect(896, 566, 64, 96, 26, (178, 44, 60))
-    rrect(742, 636, 196, 44, 20, (122, 30, 52), outline=6)
+    # ---- sleigh (right, waiting): tall and unmistakable ----
+    # runner with the classic upturned curl at the front (left)
+    bezier((676, 806), (700, 884), (820, 906), (1004, 892), 15, GOLD, outline=5)
+    arc(682, 790, 36, 36, 60, 330, 15, GOLD)
+    stroke([(778, 826), (770, 892)], 13, GOLD)
+    stroke([(934, 820), (946, 888)], 13, GOLD)
+    # hull: high prow at the front, sweeping back and down
+    polygon([(706, 612), (760, 790), (838, 842), (948, 830), (1002, 748),
+             (1000, 612), (962, 574), (780, 584), (722, 588)], INK)
+    polygon([(720, 616), (768, 778), (840, 828), (940, 816), (988, 744),
+             (986, 620), (956, 588), (786, 598), (734, 600)], RED)
+    polygon([(720, 616), (768, 778), (840, 828), (872, 826), (836, 596),
+             (734, 600)], RED_D)
+    # gold top trim + a gold star painted on the side
+    bezier((726, 602), (830, 578), (934, 580), (990, 614), 15, GOLD)
+    star = []
+    for i in range(10):
+        a = math.radians(-90 + i * 36)
+        rr = 44 if i % 2 == 0 else 19
+        star.append((906 + rr * math.cos(a), 716 + rr * math.sin(a)))
+    polygon(star, GOLD)
+    arc(796, 724, 30, 30, 200, 520, 11, GOLD)   # painted swirl
+    # tall seat back + cushion, empty
+    rrect(898, 452, 104, 156, 38, RED_D, outline=7)
+    rrect(916, 472, 68, 116, 28, (178, 44, 60))
+    for bx, by in ((950, 508), (950, 548)):
+        stamp(bx, by, 7, GOLD)
+    rrect(756, 584, 216, 46, 20, (122, 30, 52), outline=6)
     # Santa's hat left on the empty seat: he is waiting too
-    polygon([(792, 640), (856, 640), (838, 566), (812, 560)], INK)
-    polygon([(800, 638), (848, 638), (834, 574), (816, 570)], RED)
-    rrect(788, 630, 72, 24, 12, (255, 255, 255), outline=5)
-    stamp(846, 566, 17, (255, 255, 255))
-    stamp(846, 566, 17, INK, 0)
-    # gift sack + presents piled in the back
-    blob(936, 596, 62, 74, (38, 128, 76), rot=8)
-    polygon([(902, 540), (936, 500), (968, 542), (948, 556), (922, 556)], (30, 104, 62))
-    rrect(700, 576, 74, 66, 8, TEAL, outline=6)
-    stroke([(737, 576), (737, 642)], 12, GOLD)
-    stroke([(700, 608), (774, 608)], 12, GOLD)
-    rrect(764, 548, 62, 56, 8, (146, 84, 190), outline=6)
-    stroke([(795, 548), (795, 604)], 11, PINK)
-    # lantern on a post at the front, warm glow
-    ellipse(662, 588, 92, 92, (255, 196, 84), 70)
-    ellipse(662, 588, 58, 58, (255, 210, 110), 90)
-    stroke([(676, 700), (664, 622)], 11, INK)
-    rrect(638, 556, 50, 64, 12, (255, 214, 110), outline=7)
-    stamp(663, 588, 15, (255, 248, 214))
-    polygon([(632, 560), (694, 560), (663, 528)], INK)
-
-    # ---- slack reins from sleigh to the harness, drooping to the snow ----
-    bezier((700, 716), (620, 826), (520, 852), (452, 760), 11, RED_D, outline=4)
-    bezier((700, 748), (636, 862), (540, 888), (470, 800), 11, RED, outline=4)
+    polygon([(812, 590), (884, 590), (862, 500), (832, 494)], INK)
+    polygon([(820, 588), (876, 588), (856, 510), (838, 506)], RED)
+    rrect(806, 578, 84, 26, 13, (255, 255, 255), outline=5)
+    stamp(868, 498, 19, (255, 255, 255))
+    arc(868, 498, 19, 19, 0, 360, 5, INK)
+    # presents piled high where everyone can see them
+    rrect(716, 500, 92, 86, 9, TEAL, outline=6)
+    stroke([(762, 500), (762, 586)], 14, GOLD)
+    stroke([(716, 542), (808, 542)], 14, GOLD)
+    arc(740, 494, 22, 15, 180, 360, 10, GOLD)
+    arc(784, 494, 22, 15, 180, 360, 10, GOLD)
+    rrect(796, 456, 76, 68, 9, (146, 84, 190), outline=6)
+    stroke([(834, 456), (834, 524)], 13, PINK)
+    stroke([(796, 490), (872, 490)], 13, PINK)
+    # gift sack tucked behind the presents
+    blob(762, 566, 46, 52, (38, 128, 76), rot=6)
+    # lantern on the prow, warm glow
+    ellipse(700, 540, 84, 84, (255, 196, 84), 42)
+    ellipse(700, 540, 54, 54, (255, 210, 110), 60)
+    stroke([(716, 640), (704, 578)], 11, INK)
+    rrect(674, 506, 54, 70, 12, (255, 214, 110), outline=7)
+    stamp(701, 541, 16, (255, 248, 214))
+    polygon([(668, 510), (734, 510), (701, 476)], INK)
 
     # ---- reindeer, sprawled asleep (centre-left, big) ----
     ellipse(452, 884, 330, 52, SNOW_SH, 170)          # soft shadow
@@ -290,6 +297,11 @@ def draw():
     rrect(492, 868, 30, 20, 6, SNOW)
     stamp(300, 806, 16, GOLD)
     stamp(295, 801, 5, (255, 255, 255), 230)
+    # reins from the buckled-on strap back to the sleigh, gone slack:
+    # one draped over his back, one sagging nearly to the snow
+    bezier((404, 656), (520, 606), (636, 606), (722, 630), 11, RED_D, outline=4)
+    bezier((416, 800), (540, 884), (648, 876), (742, 772), 11, RED, outline=4)
+    stamp(722, 630, 13, GOLD)
 
     # neck + head resting low, chin near the hooves
     blob(352, 640, 104, 96, BROWN, rot=24)
