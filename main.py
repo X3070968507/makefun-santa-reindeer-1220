@@ -1,0 +1,417 @@
+#!/usr/bin/env python3
+"""Draw one wordless picture: Santa's reindeer caught napping on the job.
+
+Pure standard library. Renders at 2x and box-downsamples for smooth
+edges, then writes a 1024x1024 PNG to /output/entry.png
+(or $OUTPUT_DIR/entry.png when that is set, for local testing).
+"""
+import math
+import os
+import struct
+import zlib
+
+W = H = 1024
+SS = 2
+CW, CH = W * SS, H * SS
+px = bytearray(CW * CH * 3)
+
+# palette
+INK = (38, 30, 58)          # deep plum outline
+SKY_TOP = (16, 24, 68)
+SKY_BOT = (62, 78, 140)
+MOON = (255, 240, 196)
+SNOW = (240, 246, 255)
+SNOW_SH = (188, 208, 240)
+PINE = (24, 84, 66)
+PINE_D = (16, 58, 50)
+BROWN = (166, 106, 62)
+BROWN_D = (128, 76, 42)
+CREAM = (246, 222, 182)
+ANTLER = (214, 178, 128)
+RED = (208, 38, 52)
+RED_D = (160, 24, 42)
+GOLD = (250, 190, 60)
+TEAL = (28, 150, 150)
+PINK = (248, 150, 150)
+NOSE = (238, 44, 54)
+
+
+def _span(y, x0, x1, color, alpha=255):
+    if y < 0 or y >= CH:
+        return
+    x0 = max(0, x0)
+    x1 = min(CW - 1, x1)
+    if x1 < x0:
+        return
+    base = (y * CW + x0) * 3
+    n = x1 - x0 + 1
+    if alpha >= 255:
+        px[base:base + n * 3] = bytes(color) * n
+    else:
+        r, g, b = color
+        ia = 255 - alpha
+        for i in range(base, base + n * 3, 3):
+            px[i] = (r * alpha + px[i] * ia) // 255
+            px[i + 1] = (g * alpha + px[i + 1] * ia) // 255
+            px[i + 2] = (b * alpha + px[i + 2] * ia) // 255
+
+
+def ellipse(cx, cy, rx, ry, color, alpha=255):
+    cx, cy, rx, ry = cx * SS, cy * SS, rx * SS, ry * SS
+    y0, y1 = int(cy - ry), int(cy + ry)
+    for y in range(y0, y1 + 1):
+        t = (y - cy) / ry
+        if abs(t) > 1:
+            continue
+        dx = rx * math.sqrt(1 - t * t)
+        _span(y, int(cx - dx), int(cx + dx), color, alpha)
+
+
+def polygon(points, color, alpha=255):
+    pts = [(x * SS, y * SS) for x, y in points]
+    ys = [p[1] for p in pts]
+    y0, y1 = int(min(ys)), int(max(ys))
+    n = len(pts)
+    for y in range(y0, y1 + 1):
+        xs = []
+        for i in range(n):
+            x1, yy1 = pts[i]
+            x2, yy2 = pts[(i + 1) % n]
+            if (yy1 <= y < yy2) or (yy2 <= y < yy1):
+                xs.append(x1 + (y - yy1) * (x2 - x1) / (yy2 - yy1))
+        xs.sort()
+        for i in range(0, len(xs) - 1, 2):
+            _span(y, int(xs[i]), int(xs[i + 1]), color, alpha)
+
+
+def ellipse_poly(cx, cy, rx, ry, rot=0.0, steps=48):
+    a = math.radians(rot)
+    ca, sa = math.cos(a), math.sin(a)
+    pts = []
+    for i in range(steps):
+        t = 2 * math.pi * i / steps
+        ex, ey = rx * math.cos(t), ry * math.sin(t)
+        pts.append((cx + ex * ca - ey * sa, cy + ex * sa + ey * ca))
+    return pts
+
+
+def blob(cx, cy, rx, ry, color, rot=0.0, outline=7, alpha=255):
+    """Filled rotated ellipse with a cartoon outline."""
+    if outline:
+        polygon(ellipse_poly(cx, cy, rx + outline, ry + outline, rot), INK, alpha)
+    polygon(ellipse_poly(cx, cy, rx, ry, rot), color, alpha)
+
+
+def stamp(cx, cy, r, color, alpha=255):
+    ellipse(cx, cy, r, r, color, alpha)
+
+
+def stroke(points, width, color, alpha=255):
+    """Thick polyline through points (round joins via stamps)."""
+    r = width / 2
+    for (x1, y1), (x2, y2) in zip(points, points[1:]):
+        dist = math.hypot(x2 - x1, y2 - y1)
+        steps = max(1, int(dist / max(2.0, r * 0.55)))
+        for i in range(steps + 1):
+            t = i / steps
+            stamp(x1 + (x2 - x1) * t, y1 + (y2 - y1) * t, r, color, alpha)
+
+
+def bezier(p0, p1, p2, p3, width, color, alpha=255, outline=0):
+    pts = []
+    for i in range(41):
+        t = i / 40
+        mt = 1 - t
+        x = mt**3 * p0[0] + 3 * mt * mt * t * p1[0] + 3 * mt * t * t * p2[0] + t**3 * p3[0]
+        y = mt**3 * p0[1] + 3 * mt * mt * t * p1[1] + 3 * mt * t * t * p2[1] + t**3 * p3[1]
+        pts.append((x, y))
+    if outline:
+        stroke(pts, width + outline * 2, INK, alpha)
+    stroke(pts, width, color, alpha)
+
+
+def arc(cx, cy, rx, ry, a0, a1, width, color, alpha=255):
+    pts = []
+    steps = 36
+    for i in range(steps + 1):
+        t = math.radians(a0 + (a1 - a0) * i / steps)
+        pts.append((cx + rx * math.cos(t), cy + ry * math.sin(t)))
+    stroke(pts, width, color, alpha)
+
+
+def rrect(x, y, w, h, r, color, alpha=255, outline=0):
+    if outline:
+        rrect(x - outline, y - outline, w + 2 * outline, h + 2 * outline,
+              r + outline, INK, alpha)
+    polygon([(x + r, y), (x + w - r, y), (x + w, y + r), (x + w, y + h - r),
+             (x + w - r, y + h), (x + r, y + h), (x, y + h - r),
+             (x, y + r)], color, alpha)
+    for cx, cy in ((x + r, y + r), (x + w - r, y + r),
+                   (x + r, y + h - r), (x + w - r, y + h - r)):
+        stamp(cx, cy, r, color, alpha)
+
+
+def pine(x, base, h, color=PINE):
+    w = h * 0.34
+    polygon([(x - 12, base), (x + 12, base), (x + 8, base - h * 0.16),
+             (x - 8, base - h * 0.16)], (96, 58, 34))
+    for i, (fy, fw) in enumerate(((0.10, 1.0), (0.38, 0.78), (0.64, 0.52))):
+        yb = base - h * fy
+        yt = base - h * (fy + 0.42)
+        polygon([(x - w * fw, yb), (x + w * fw, yb), (x, yt)],
+                color if i % 2 == 0 else PINE_D)
+        # snow dusting on each tier
+        polygon([(x - w * fw * 0.55, yb - h * 0.10),
+                 (x + w * fw * 0.2, yb - h * 0.10), (x, yt + h * 0.10)],
+                SNOW, 200)
+
+
+def star_field():
+    seed = 20261224
+    for _ in range(170):
+        seed = (seed * 1103515245 + 12345) & 0x7FFFFFFF
+        x = seed % 1024
+        seed = (seed * 1103515245 + 12345) & 0x7FFFFFFF
+        y = seed % 620
+        seed = (seed * 1103515245 + 12345) & 0x7FFFFFFF
+        r = 1.6 + (seed % 3)
+        stamp(x, y, r, (255, 252, 230), 150 + seed % 100)
+
+
+def draw():
+    # ---- sky ----
+    for y in range(H):
+        t = y / H
+        c = tuple(int(SKY_TOP[i] + (SKY_BOT[i] - SKY_TOP[i]) * t) for i in range(3))
+        _span(y * SS, 0, CW - 1, c)
+        _span(y * SS + 1, 0, CW - 1, c)
+    star_field()
+    # moon + glow
+    ellipse(848, 148, 150, 150, (255, 236, 180), 46)
+    ellipse(848, 148, 112, 112, (255, 236, 180), 60)
+    blob(848, 148, 84, 84, MOON, outline=0)
+    for cx, cy, r in ((818, 120, 15), (876, 176, 11), (862, 112, 8)):
+        ellipse(cx, cy, r, r, (238, 216, 160))
+    # distant hills + snowfield
+    polygon([(0, 700), (220, 622), (470, 682), (720, 618), (1024, 688),
+             (1024, 1024), (0, 1024)], (150, 178, 226))
+    polygon([(0, 772), (300, 716), (640, 762), (1024, 724),
+             (1024, 1024), (0, 1024)], SNOW)
+    ellipse(512, 1010, 620, 130, SNOW_SH, 90)
+    # pines
+    pine(66, 790, 430)
+    pine(168, 806, 300, PINE_D)
+    pine(962, 800, 380)
+    pine(884, 812, 250, PINE_D)
+    # coloured baubles + warm lights on the left pine
+    for x, y, c in ((52, 520, RED), (84, 580, GOLD), (44, 640, TEAL),
+                    (92, 680, RED), (60, 720, GOLD)):
+        stamp(x, y, 10, c)
+        stamp(x - 3, y - 3, 3.5, (255, 255, 255), 220)
+
+    # ---- sleigh (right, waiting) ----
+    # runners
+    bezier((668, 884), (820, 906), (962, 896), (1002, 838), 13, GOLD, outline=5)
+    stroke([(742, 830), (736, 884)], 12, GOLD)
+    stroke([(918, 828), (930, 884)], 12, GOLD)
+    # body: curved red hull
+    polygon([(676, 700), (712, 806), (790, 848), (918, 842), (986, 776),
+             (992, 676), (940, 640), (760, 648), (692, 664)], INK)
+    polygon([(688, 700), (720, 794), (792, 834), (910, 828), (972, 768),
+             (978, 684), (934, 654), (766, 662), (702, 676)], RED)
+    polygon([(688, 700), (720, 794), (792, 834), (830, 832), (800, 664),
+             (702, 676)], RED_D)
+    # gold trim + curl at the front
+    bezier((692, 680), (800, 650), (920, 650), (980, 686), 14, GOLD)
+    arc(690, 664, 34, 34, 90, 400, 15, GOLD)
+    stamp(690, 664, 12, GOLD)
+    # seat back + cushion
+    rrect(880, 548, 96, 128, 34, RED_D, outline=7)
+    rrect(896, 566, 64, 96, 26, (178, 44, 60))
+    rrect(742, 636, 196, 44, 20, (122, 30, 52), outline=6)
+    # Santa's hat left on the empty seat: he is waiting too
+    polygon([(792, 640), (856, 640), (838, 566), (812, 560)], INK)
+    polygon([(800, 638), (848, 638), (834, 574), (816, 570)], RED)
+    rrect(788, 630, 72, 24, 12, (255, 255, 255), outline=5)
+    stamp(846, 566, 17, (255, 255, 255))
+    stamp(846, 566, 17, INK, 0)
+    # gift sack + presents piled in the back
+    blob(936, 596, 62, 74, (38, 128, 76), rot=8)
+    polygon([(902, 540), (936, 500), (968, 542), (948, 556), (922, 556)], (30, 104, 62))
+    rrect(700, 576, 74, 66, 8, TEAL, outline=6)
+    stroke([(737, 576), (737, 642)], 12, GOLD)
+    stroke([(700, 608), (774, 608)], 12, GOLD)
+    rrect(764, 548, 62, 56, 8, (146, 84, 190), outline=6)
+    stroke([(795, 548), (795, 604)], 11, PINK)
+    # lantern on a post at the front, warm glow
+    ellipse(662, 588, 92, 92, (255, 196, 84), 70)
+    ellipse(662, 588, 58, 58, (255, 210, 110), 90)
+    stroke([(676, 700), (664, 622)], 11, INK)
+    rrect(638, 556, 50, 64, 12, (255, 214, 110), outline=7)
+    stamp(663, 588, 15, (255, 248, 214))
+    polygon([(632, 560), (694, 560), (663, 528)], INK)
+
+    # ---- slack reins from sleigh to the harness, drooping to the snow ----
+    bezier((700, 716), (620, 826), (520, 852), (452, 760), 11, RED_D, outline=4)
+    bezier((700, 748), (636, 862), (540, 888), (470, 800), 11, RED, outline=4)
+
+    # ---- reindeer, sprawled asleep (centre-left, big) ----
+    ellipse(452, 884, 330, 52, SNOW_SH, 170)          # soft shadow
+    # tail
+    blob(726, 724, 40, 26, CREAM, rot=-30)
+    # folded hind leg + hoof
+    blob(620, 830, 118, 44, BROWN_D, rot=-6)
+    blob(726, 848, 40, 30, INK, rot=-6, outline=0)
+    # body
+    blob(492, 742, 252, 138, BROWN, rot=-4)
+    blob(470, 792, 188, 88, CREAM, rot=-4, outline=0)  # belly
+    blob(640, 742, 104, 108, BROWN, rot=0, outline=0)  # haunch blend
+    arc(596, 716, 78, 84, -60, 130, 8, BROWN_D)        # haunch crease
+    # spots
+    for x, y, r in ((560, 668, 15), (618, 700, 11), (520, 700, 10)):
+        ellipse(x, y, r, r * 0.7, CREAM, 190)
+    # folded front legs stretched out under the chin
+    blob(330, 856, 150, 40, BROWN, rot=3)
+    blob(196, 868, 44, 30, INK, rot=3, outline=0)      # hoof
+    blob(392, 886, 132, 36, BROWN_D, rot=-2)
+    blob(272, 894, 42, 28, INK, rot=-2, outline=0)
+
+    # harness strap that IS on: red band round the chest, gold bells
+    bezier((372, 622), (420, 700), (428, 796), (402, 868), 34, RED, outline=6)
+    for x, y in ((398, 668), (416, 736), (416, 806)):
+        stamp(x, y, 17, GOLD)
+        stamp(x - 5, y - 5, 5, (255, 255, 255), 230)
+        stroke([(x - 9, y + 8), (x + 9, y + 8)], 5, INK)
+    # the other strap: unbuckled, dangling off the neck onto the snow
+    bezier((330, 640), (268, 742), (252, 842), (322, 892), 26, RED, outline=6)
+    bezier((322, 892), (384, 924), (452, 918), (486, 884), 26, RED_D, outline=6)
+    # open buckle lying in the snow at the loose end
+    rrect(478, 856, 58, 44, 10, GOLD, outline=6)
+    rrect(492, 868, 30, 20, 6, SNOW)
+    stamp(300, 806, 16, GOLD)
+    stamp(295, 801, 5, (255, 255, 255), 230)
+
+    # neck + head resting low, chin near the hooves
+    blob(352, 640, 104, 96, BROWN, rot=24)
+    # antlers (behind head)
+    for pts in ([(268, 452), (216, 356), (196, 268)],
+                [(216, 356), (146, 330), (104, 282)],
+                [(206, 306), (150, 268)],
+                [(196, 268), (214, 196)],
+                [(368, 438), (392, 330), (430, 252)],
+                [(392, 330), (462, 306), (500, 262)],
+                [(404, 292), (452, 240)],
+                [(430, 252), (420, 180)]):
+        stroke(pts, 21, INK)
+        stroke(pts, 13, ANTLER)
+    # bauble dangling from one antler
+    stroke([(104, 282), (104, 322)], 5, GOLD)
+    stamp(104, 344, 23, RED)
+    stamp(96, 336, 7, (255, 255, 255), 230)
+    # ears, drooping
+    blob(420, 520, 58, 28, BROWN_D, rot=38)
+    blob(416, 524, 38, 16, PINK, rot=38, outline=0)
+    # head
+    blob(300, 566, 148, 126, BROWN, rot=-8)
+    # muzzle
+    blob(196, 626, 92, 66, CREAM, rot=-8)
+    # glowing red nose
+    ellipse(118, 600, 66, 66, (255, 90, 90), 80)
+    blob(118, 600, 40, 36, NOSE)
+    stamp(104, 586, 12, (255, 255, 255), 235)
+    # closed sleeping eye: a happy downward curve + lashes
+    arc(292, 548, 40, 30, 15, 165, 11, INK)
+    for x, y, x2, y2 in ((258, 562, 246, 576), (292, 574, 292, 590),
+                         (326, 562, 338, 576)):
+        stroke([(x, y), (x2, y2)], 8, INK)
+    # brow, cheek, sleepy smile, drool bubble at the mouth corner
+    arc(292, 512, 42, 26, 200, 330, 9, BROWN_D)
+    ellipse(352, 622, 34, 24, PINK, 200)
+    arc(196, 656, 44, 30, 20, 140, 9, INK)
+    ellipse(240, 684, 17, 21, (190, 226, 255), 210)
+    stamp(234, 676, 5, (255, 255, 255), 240)
+    # Santa hat slipped sideways over one ear
+    polygon([(300, 462), (428, 500), (470, 410), (398, 372), (330, 420)], INK)
+    polygon([(312, 458), (420, 492), (456, 416), (398, 386), (340, 424)], RED)
+    bezier((306, 452), (360, 478), (420, 492), (452, 478), 34,
+           (255, 255, 255), outline=5)
+    stamp(462, 404, 26, (255, 255, 255))
+    arc(462, 404, 26, 26, 0, 360, 6, INK)
+
+    # sleep bubbles rising from the nose (no letters, just bubbles)
+    for cx, cy, r in ((150, 486, 16), (196, 420, 24), (262, 340, 34)):
+        ellipse(cx, cy, r, r, (210, 236, 255), 120)
+        arc(cx, cy, r, r, 0, 360, 6, (235, 248, 255))
+        stamp(cx - r * 0.35, cy - r * 0.35, r * 0.22, (255, 255, 255), 235)
+
+    # a present used as a pillow, squashed under the chin
+    rrect(96, 742, 168, 104, 14, TEAL, outline=7)
+    stroke([(180, 742), (180, 846)], 20, GOLD)
+    stroke([(96, 794), (264, 794)], 20, GOLD)
+    arc(152, 736, 30, 20, 180, 360, 12, GOLD)
+    arc(208, 736, 30, 20, 180, 360, 12, GOLD)
+    # untouched carrot + cocoa gone cold beside him
+    polygon([(560, 920), (664, 896), (572, 950)], (246, 130, 40))
+    stroke([(566, 922), (540, 892)], 9, (44, 160, 84))
+    stroke([(572, 930), (552, 898)], 9, (44, 160, 84))
+    rrect(120, 892, 66, 54, 12, RED, outline=6)
+    arc(196, 918, 20, 18, -80, 80, 10, RED)
+    ellipse(153, 892, 33, 10, (122, 72, 40))
+    stamp(140, 910, 9, (255, 255, 255))
+    stamp(166, 926, 9, (255, 255, 255))
+
+    # falling snow, a few big soft flakes in front
+    seed = 777
+    for _ in range(90):
+        seed = (seed * 1103515245 + 12345) & 0x7FFFFFFF
+        x = seed % 1024
+        seed = (seed * 1103515245 + 12345) & 0x7FFFFFFF
+        y = seed % 1024
+        stamp(x, y, 3 + seed % 4, (255, 255, 255), 170)
+
+
+def downsample():
+    out = bytearray(W * H * 3)
+    src = px
+    for y in range(H):
+        r0 = (2 * y) * CW * 3
+        r1 = r0 + CW * 3
+        o = y * W * 3
+        for x in range(W):
+            i = r0 + x * 6
+            j = r1 + x * 6
+            out[o] = (src[i] + src[i + 3] + src[j] + src[j + 3] + 2) >> 2
+            out[o + 1] = (src[i + 1] + src[i + 4] + src[j + 1] + src[j + 4] + 2) >> 2
+            out[o + 2] = (src[i + 2] + src[i + 5] + src[j + 2] + src[j + 5] + 2) >> 2
+            o += 3
+    return out
+
+
+def write_png(path, rgb):
+    raw = bytearray()
+    stride = W * 3
+    for y in range(H):
+        raw.append(0)
+        raw += rgb[y * stride:(y + 1) * stride]
+
+    def chunk(tag, data):
+        c = struct.pack(">I", len(data)) + tag + data
+        return c + struct.pack(">I", zlib.crc32(tag + data) & 0xFFFFFFFF)
+
+    png = (b"\x89PNG\r\n\x1a\n"
+           + chunk(b"IHDR", struct.pack(">IIBBBBB", W, H, 8, 2, 0, 0, 0))
+           + chunk(b"IDAT", zlib.compress(bytes(raw), 9))
+           + chunk(b"IEND", b""))
+    with open(path, "wb") as f:
+        f.write(png)
+
+
+def main():
+    draw()
+    out_dir = os.environ.get("OUTPUT_DIR", "/output")
+    os.makedirs(out_dir, exist_ok=True)
+    write_png(os.path.join(out_dir, "entry.png"), downsample())
+
+
+if __name__ == "__main__":
+    main()
